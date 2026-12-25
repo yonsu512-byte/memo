@@ -41,13 +41,24 @@ import {
   updateExchange,
   updatePersonMemos,
 } from '../services/firestoreService';
+import {
+  createLocalExchange,
+  createLocalPlanItem,
+  deleteLocalExchange,
+  deleteLocalPlanItem,
+  subscribeLocalExchanges,
+  subscribeLocalPlans,
+  toggleLocalPlanItem,
+  updateLocalExchange,
+  updateLocalPersonMemos,
+} from '../services/localStoreService';
 import { ExchangeFormModal } from './ExchangeFormModal';
 import { ConfirmModal } from './ConfirmModal';
 
 export type DetailTab = 'profile' | 'exchanges' | 'plans';
 
 interface PersonDetailViewProps {
-  userId: string;
+  userId: string | null;
   person: PersonRecord;
   activeTab: DetailTab;
   onTabChange: (tab: DetailTab) => void;
@@ -110,6 +121,21 @@ export function PersonDetailView({
     setExchangesLoading(true);
     setPlansLoading(true);
     setSubError(null);
+
+    if (!userId) {
+      const unsubEx = subscribeLocalExchanges(person.id, (items) => {
+        setExchanges(items);
+        setExchangesLoading(false);
+      });
+      const unsubPl = subscribeLocalPlans(person.id, (items) => {
+        setPlans(items);
+        setPlansLoading(false);
+      });
+      return () => {
+        unsubEx();
+        unsubPl();
+      };
+    }
 
     const unsubEx = subscribeExchanges(
       userId,
@@ -189,10 +215,18 @@ export function PersonDetailView({
 
   const handleExchangeSubmit = async (values: ExchangeFormValues) => {
     if (editingExchange) {
-      await updateExchange(userId, person.id, editingExchange.id, values);
+      if (userId) {
+        await updateExchange(userId, person.id, editingExchange.id, values);
+      } else {
+        await updateLocalExchange(person.id, editingExchange.id, values);
+      }
       onNotify('내역이 수정되었습니다.');
     } else {
-      await createExchange(userId, person.id, values, person.lastContactDate);
+      if (userId) {
+        await createExchange(userId, person.id, values, person.lastContactDate);
+      } else {
+        await createLocalExchange(person.id, values, person.lastContactDate);
+      }
       onNotify('내역이 기록되었습니다.');
     }
   };
@@ -201,7 +235,11 @@ export function PersonDetailView({
     if (!deletingExchange) return;
     setDeletingBusy(true);
     try {
-      await deleteExchange(userId, person.id, deletingExchange.id);
+      if (userId) {
+        await deleteExchange(userId, person.id, deletingExchange.id);
+      } else {
+        await deleteLocalExchange(person.id, deletingExchange.id);
+      }
       setDeletingExchange(null);
       onNotify('내역이 삭제되었습니다.');
     } finally {
@@ -217,7 +255,11 @@ export function PersonDetailView({
 
     setAddingKind(kind);
     try {
-      await createPlanItem(userId, person.id, kind, content, targetDate);
+      if (userId) {
+        await createPlanItem(userId, person.id, kind, content, targetDate);
+      } else {
+        await createLocalPlanItem(person.id, kind, content, targetDate);
+      }
       if (kind === 'improve') {
         setImproveDraft('');
         setImproveDate('');
@@ -233,10 +275,30 @@ export function PersonDetailView({
     }
   };
 
+  const handleTogglePlan = (item: PlanItemRecord) => {
+    if (userId) {
+      void togglePlanItem(userId, person.id, item.id, !item.completed);
+    } else {
+      void toggleLocalPlanItem(person.id, item.id, !item.completed);
+    }
+  };
+
+  const handleDeletePlan = (planId: string) => {
+    if (userId) {
+      void deletePlanItem(userId, person.id, planId);
+    } else {
+      void deleteLocalPlanItem(person.id, planId);
+    }
+  };
+
   const handleSaveMemos = async () => {
     setMemoSaving(true);
     try {
-      await updatePersonMemos(userId, person.id, memoImprovements, memoTogether);
+      if (userId) {
+        await updatePersonMemos(userId, person.id, memoImprovements, memoTogether);
+      } else {
+        await updateLocalPersonMemos(person.id, memoImprovements, memoTogether);
+      }
       onNotify('메모가 저장되었습니다.');
     } catch {
       onNotify('메모를 저장하지 못했습니다.');
@@ -775,7 +837,7 @@ export function PersonDetailView({
                     <li key={item.id} className="py-3 flex items-start gap-3 group">
                       <button
                         type="button"
-                        onClick={() => togglePlanItem(userId, person.id, item.id, !item.completed)}
+                        onClick={() => handleTogglePlan(item)}
                         aria-label={item.completed ? '완료 취소' : '완료 표시'}
                         className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                           item.completed
@@ -801,7 +863,7 @@ export function PersonDetailView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => deletePlanItem(userId, person.id, item.id)}
+                        onClick={() => handleDeletePlan(item.id)}
                         aria-label="항목 삭제"
                         className="p-1 text-[#94A3B8] hover:text-[#B91C1C] sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0"
                       >
@@ -865,7 +927,7 @@ export function PersonDetailView({
                     <li key={item.id} className="py-3 flex items-start gap-3 group">
                       <button
                         type="button"
-                        onClick={() => togglePlanItem(userId, person.id, item.id, !item.completed)}
+                        onClick={() => handleTogglePlan(item)}
                         aria-label={item.completed ? '완료 취소' : '완료 표시'}
                         className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                           item.completed
@@ -891,7 +953,7 @@ export function PersonDetailView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => deletePlanItem(userId, person.id, item.id)}
+                        onClick={() => handleDeletePlan(item.id)}
                         aria-label="항목 삭제"
                         className="p-1 text-[#94A3B8] hover:text-[#B91C1C] sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0"
                       >

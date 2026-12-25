@@ -641,3 +641,131 @@ export async function seedSamplePeople(userId: string): Promise<string> {
     handleFirestoreError(err, OperationType.WRITE, colPath);
   }
 }
+
+export async function importLocalDataToFirestore(
+  userId: string,
+  localData: {
+    people: PersonRecord[];
+    exchanges: Record<string, ExchangeRecord[]>;
+    plans: Record<string, PlanItemRecord[]>;
+  }
+): Promise<number> {
+  const colPath = `users/${userId}/people`;
+  const idMap = new Map<string, string>();
+  let importedCount = 0;
+
+  try {
+    // Commit parent people documents first in chunks so subcollection rules pass `isParentPersonOwner`.
+    const peopleChunks: PersonRecord[][] = [];
+    for (let i = 0; i < localData.people.length; i += 400) {
+      peopleChunks.push(localData.people.slice(i, i + 400));
+    }
+
+    for (const chunk of peopleChunks) {
+      const batch = writeBatch(db);
+      for (const p of chunk) {
+        const sanitized = validateAndSanitizePerson({
+          name: p.name,
+          phone: p.phone,
+          address: p.address,
+          birthDate: p.birthDate,
+          birthCalendar: p.birthCalendar,
+          relationship: p.relationship,
+          metDate: p.metDate,
+          metContext: p.metContext,
+          specialMemories: p.specialMemories,
+          personality: p.personality,
+          characterTags: p.characterTags,
+          improvements: p.improvements,
+          togetherPlans: p.togetherPlans,
+          isFavorite: p.isFavorite,
+          lastContactDate: p.lastContactDate,
+          avatarTone: p.avatarTone,
+        });
+        if (!sanitized.data) continue;
+        const newRef = doc(collection(db, colPath));
+        idMap.set(p.id, newRef.id);
+        batch.set(newRef, {
+          ownerId: userId,
+          ...sanitized.data,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        importedCount += 1;
+      }
+      await batch.commit();
+    }
+
+    let currentBatch = writeBatch(db);
+    let opCount = 0;
+    const batches = [currentBatch];
+
+    const queueOp = (apply: (b: ReturnType<typeof writeBatch>) => void) => {
+      if (opCount >= 400) {
+        currentBatch = writeBatch(db);
+        batches.push(currentBatch);
+        opCount = 0;
+      }
+      apply(currentBatch);
+      opCount += 1;
+    };
+
+    for (const [oldPersonId, exList] of Object.entries(localData.exchanges)) {
+      const newPersonId = idMap.get(oldPersonId);
+      if (!newPersonId) continue;
+      for (const ex of exList) {
+        const sanitized = validateAndSanitizeExchange({
+          direction: ex.direction,
+          category: ex.category,
+          date: ex.date,
+          title: ex.title,
+          detail: ex.detail,
+        });
+        if (!sanitized.data) continue;
+        const ref = doc(collection(db, `${colPath}/${newPersonId}/exchanges`));
+        queueOp((b) =>
+          b.set(ref, {
+            ownerId: userId,
+            personId: newPersonId,
+            ...sanitized.data,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+    }
+
+    for (const [oldPersonId, plList] of Object.entries(localData.plans)) {
+      const newPersonId = idMap.get(oldPersonId);
+      if (!newPersonId) continue;
+      for (const pl of plList) {
+        const sanitized = validateAndSanitizePlan(pl.kind, pl.content, pl.targetDate);
+        if (!sanitized.data) continue;
+        const ref = doc(collection(db, `${colPath}/${newPersonId}/plans`));
+        queueOp((b) =>
+          b.set(ref, {
+            ownerId: userId,
+            personId: newPersonId,
+            kind: sanitized.data!.kind,
+            content: sanitized.data!.content,
+            targetDate: sanitized.data!.targetDate,
+            completed: Boolean(pl.completed),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+        );
+      }
+    }
+
+    if (opCount > 0 || batches.length > 1) {
+      for (const b of batches) {
+        await b.commit();
+      }
+    }
+
+    return importedCount;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, colPath);
+  }
+}
+
