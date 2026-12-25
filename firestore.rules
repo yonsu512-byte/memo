@@ -1,0 +1,288 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateOrEmpty(val) {
+      return val is string && val.size() <= 10 && val.matches('^(|\\d{4}-\\d{2}-\\d{2})$');
+    }
+
+    function isValidDateRequired(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCharacterTags(tags) {
+      return tags is list
+        && tags.size() <= 10
+        && (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 24));
+    }
+
+    function parentPersonExists(userId, personId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/people/$(personId));
+    }
+
+    function isParentPersonOwner(userId, personId) {
+      return parentPersonExists(userId, personId)
+        && get(/databases/$(database)/documents/users/$(userId)/people/$(personId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Entity Validation Blueprints (No existing()/diff() inside helpers) ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() <= 100
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPerson(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'phone', 'address', 'birthDate', 'birthCalendar',
+          'relationship', 'metDate', 'metContext', 'specialMemories',
+          'personality', 'characterTags', 'improvements', 'togetherPlans',
+          'isFavorite', 'lastContactDate', 'avatarTone', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'phone', 'address', 'birthDate', 'birthCalendar',
+          'relationship', 'metDate', 'metContext', 'specialMemories',
+          'personality', 'characterTags', 'improvements', 'togetherPlans',
+          'isFavorite', 'lastContactDate', 'avatarTone', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.phone is string && data.phone.size() <= 40
+        && data.address is string && data.address.size() <= 240
+        && isValidDateOrEmpty(data.birthDate)
+        && data.birthCalendar is string && data.birthCalendar in ['solar', 'lunar']
+        && data.relationship is string && data.relationship.size() <= 40
+        && isValidDateOrEmpty(data.metDate)
+        && data.metContext is string && data.metContext.size() <= 500
+        && data.specialMemories is string && data.specialMemories.size() <= 2000
+        && data.personality is string && data.personality.size() <= 2000
+        && isValidCharacterTags(data.characterTags)
+        && data.improvements is string && data.improvements.size() <= 2000
+        && data.togetherPlans is string && data.togetherPlans.size() <= 2000
+        && data.isFavorite is bool
+        && isValidDateOrEmpty(data.lastContactDate)
+        && data.avatarTone is string && data.avatarTone in ['slate', 'indigo', 'emerald', 'amber', 'rose', 'stone']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExchange(data, userId, personId) {
+      return data.keys().hasAll([
+          'ownerId', 'personId', 'direction', 'category', 'date', 'title', 'detail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'personId', 'direction', 'category', 'date', 'title', 'detail', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.personId is string && data.personId == personId && isValidId(data.personId)
+        && data.direction is string && data.direction in ['given', 'received', 'shared']
+        && data.category is string && data.category in ['gift', 'meal', 'help', 'conversation', 'money', 'event', 'other']
+        && isValidDateRequired(data.date)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.detail is string && data.detail.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlanItem(data, userId, personId) {
+      return data.keys().hasAll([
+          'ownerId', 'personId', 'kind', 'content', 'targetDate', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'personId', 'kind', 'content', 'targetDate', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.personId is string && data.personId == personId && isValidId(data.personId)
+        && data.kind is string && data.kind in ['together', 'improve']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 300
+        && isValidDateOrEmpty(data.targetDate)
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Users (Owner-Only PII Isolation) ----
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ---- People ----
+      match /people/{personId} {
+        allow get: if isOwner(userId) && isValidId(personId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(personId)
+          && isValidPerson(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidId(personId)
+          && isValidPerson(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit full profile fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'address', 'birthDate', 'birthCalendar',
+              'relationship', 'metDate', 'metContext', 'specialMemories',
+              'personality', 'characterTags', 'improvements', 'togetherPlans',
+              'isFavorite', 'lastContactDate', 'avatarTone', 'updatedAt'
+            ])
+            // Action: Toggle favorite only
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'updatedAt'])
+            // Action: Update last contact date only
+            || incoming().diff(existing()).affectedKeys().hasOnly(['lastContactDate', 'updatedAt'])
+            // Action: Update relationship memos only
+            || incoming().diff(existing()).affectedKeys().hasOnly(['improvements', 'togetherPlans', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId)
+          && isValidId(personId)
+          && existing().ownerId == request.auth.uid;
+
+        // ---- Exchanges Subcollection ----
+        match /exchanges/{exchangeId} {
+          allow get: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(exchangeId)
+            && existing().ownerId == request.auth.uid
+            && existing().personId == personId;
+
+          allow list: if isOwner(userId)
+            && resource.data.ownerId == request.auth.uid
+            && resource.data.personId == personId;
+
+          allow create: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(exchangeId)
+            && isValidExchange(incoming(), userId, personId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && isParentPersonOwner(userId, personId);
+
+          allow update: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(exchangeId)
+            && isValidExchange(incoming(), userId, personId)
+            && existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().personId == existing().personId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && isParentPersonOwner(userId, personId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'direction', 'category', 'date', 'title', 'detail', 'updatedAt'
+            ]);
+
+          allow delete: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(exchangeId)
+            && existing().ownerId == request.auth.uid
+            && isParentPersonOwner(userId, personId);
+        }
+
+        // ---- Plans Subcollection (Together Plans & Improvements Checklist) ----
+        match /plans/{planId} {
+          allow get: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(planId)
+            && existing().ownerId == request.auth.uid
+            && existing().personId == personId;
+
+          allow list: if isOwner(userId)
+            && resource.data.ownerId == request.auth.uid
+            && resource.data.personId == personId;
+
+          allow create: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(planId)
+            && isValidPlanItem(incoming(), userId, personId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && isParentPersonOwner(userId, personId);
+
+          allow update: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(planId)
+            && isValidPlanItem(incoming(), userId, personId)
+            && existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().personId == existing().personId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && isParentPersonOwner(userId, personId)
+            && (
+              // Action: Toggle completion
+              incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt'])
+              // Action: Edit content/target date/kind
+              || incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'content', 'targetDate', 'completed', 'updatedAt'])
+            );
+
+          allow delete: if isOwner(userId)
+            && isValidId(personId)
+            && isValidId(planId)
+            && existing().ownerId == request.auth.uid
+            && isParentPersonOwner(userId, personId);
+        }
+      }
+    }
+  }
+}

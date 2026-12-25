@@ -1,0 +1,316 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account metadata isolated to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "Person": {
+      "title": "Person",
+      "description": "A personal contact record containing PII, memories, character notes, and relationship plans.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner user UID matching parent userId.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name or preferred name of the person.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "description": "Phone number.",
+          "maxLength": 40
+        },
+        "address": {
+          "type": "string",
+          "description": "Home or work address.",
+          "maxLength": 240
+        },
+        "birthDate": {
+          "type": "string",
+          "description": "Birth date in YYYY-MM-DD format or empty string.",
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "birthCalendar": {
+          "type": "string",
+          "enum": ["solar", "lunar"],
+          "description": "Calendar system for birthday."
+        },
+        "relationship": {
+          "type": "string",
+          "description": "Relationship category label.",
+          "maxLength": 40
+        },
+        "metDate": {
+          "type": "string",
+          "description": "First meeting date in YYYY-MM-DD format or empty string.",
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "metContext": {
+          "type": "string",
+          "description": "Where and how we first met.",
+          "maxLength": 500
+        },
+        "specialMemories": {
+          "type": "string",
+          "description": "Key memories, preferences, allergies, or important facts to remember.",
+          "maxLength": 2000
+        },
+        "personality": {
+          "type": "string",
+          "description": "Personality traits and character notes.",
+          "maxLength": 2000
+        },
+        "characterTags": {
+          "type": "array",
+          "description": "Up to 10 short personality keyword tags."
+        },
+        "improvements": {
+          "type": "string",
+          "description": "Freeform notes on areas to improve in the relationship.",
+          "maxLength": 2000
+        },
+        "togetherPlans": {
+          "type": "string",
+          "description": "Freeform notes on activities or goals to do together.",
+          "maxLength": 2000
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Whether the person is pinned as a favorite."
+        },
+        "lastContactDate": {
+          "type": "string",
+          "description": "Latest interaction date in YYYY-MM-DD format or empty string.",
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "avatarTone": {
+          "type": "string",
+          "enum": ["slate", "indigo", "emerald", "amber", "rose", "stone"],
+          "description": "Visual monogram tone."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "address",
+        "birthDate",
+        "birthCalendar",
+        "relationship",
+        "metDate",
+        "metContext",
+        "specialMemories",
+        "personality",
+        "characterTags",
+        "improvements",
+        "togetherPlans",
+        "isFavorite",
+        "lastContactDate",
+        "avatarTone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Exchange": {
+      "title": "Exchange",
+      "description": "A log entry for something given, received, or shared with a person.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner user UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "personId": {
+          "type": "string",
+          "description": "Parent person document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["given", "received", "shared"],
+          "description": "Direction of the exchange."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["gift", "meal", "help", "conversation", "money", "event", "other"],
+          "description": "Category of the exchange."
+        },
+        "date": {
+          "type": "string",
+          "description": "Exchange date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short summary title of the exchange.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "detail": {
+          "type": "string",
+          "description": "Detailed memo about the exchange.",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "personId",
+        "direction",
+        "category",
+        "date",
+        "title",
+        "detail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlanItem": {
+      "title": "PlanItem",
+      "description": "A checklist item representing either something to improve or something to do together.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner user UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "personId": {
+          "type": "string",
+          "description": "Parent person document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["together", "improve"],
+          "description": "Whether this item is a shared plan or an improvement goal."
+        },
+        "content": {
+          "type": "string",
+          "description": "Actionable text of the plan or improvement.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "targetDate": {
+          "type": "string",
+          "description": "Optional target date in YYYY-MM-DD format or empty string.",
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the item has been completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "personId",
+        "kind",
+        "content",
+        "targetDate",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user account profile containing PII (email)."
+    },
+    "/users/{userId}/people/{personId}": {
+      "schema": { "$ref": "#/entities/Person" },
+      "description": "Owner-isolated personal relationship records containing PII (phone, address, birthday) and private memos."
+    },
+    "/users/{userId}/people/{personId}/exchanges/{exchangeId}": {
+      "schema": { "$ref": "#/entities/Exchange" },
+      "description": "Subcollection logging items, meals, favors, conversations, and events exchanged with a person."
+    },
+    "/users/{userId}/people/{personId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/PlanItem" },
+      "description": "Subcollection storing actionable items to improve or do together with a person."
+    }
+  }
+}

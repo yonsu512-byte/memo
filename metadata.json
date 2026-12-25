@@ -1,0 +1,6 @@
+{
+  "name": "인연수첩",
+  "description": "소중한 사람의 기본 정보, 만난 날과 기억, 성격 특징, 주고받은 내역, 앞으로 개선할 점과 함께할 계획을 기록하는 개인 인물관리 애플리케이션입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
